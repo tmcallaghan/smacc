@@ -16,3 +16,6 @@ npm install mongodb@3.6.12
 export MONGO_URI=mongodb://<full-uri-connection-string>
 node small-mongodb-api-compatibility-checker.js
 ```
+### notes
+- Run against a replica set (a single-node replica set is fine) or a sharded cluster. On a standalone mongod, `$changeStream`, `$changeStreamSplitLargeEvent`, `$listSampledQueries`, and `$$CLUSTER_TIME` fail because they require a replica set.
+- Some stages run against the `admin` database (`$currentOp`, `$listCatalog`, `$listExtensions`, `$listMqlEntities`, `$listSampledQueries`, `$queryStats`) and `$listSessions` runs against `config.system.sessions`, so the connecting user needs privileges on those namespaces.

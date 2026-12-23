@@ -34,11 +34,12 @@ async function runTests() {
     await test('$addFields', () => coll.aggregate([{ $addFields: { newField: 'test' } }]).toArray());
     await test('$bucket', () => coll.aggregate([{ $bucket: { groupBy: '$age', boundaries: [20, 30, 40], default: 'Other' } }]).toArray());
     await test('$bucketAuto', () => coll.aggregate([{ $bucketAuto: { groupBy: '$score', buckets: 2 } }]).toArray());
-    await test('$changeStream', () => Promise.resolve([]), true);
-    await test('$changeStreamSplitLargeEvent', () => Promise.resolve([]), true);
+    // change streams require a replica set or sharded cluster; tryNext() sends the aggregate and returns after maxAwaitTimeMS
+    await test('$changeStream', async () => { const cs = coll.watch([], { maxAwaitTimeMS: 100 }); try { await cs.tryNext(); } finally { await cs.close(); } return []; });
+    await test('$changeStreamSplitLargeEvent', async () => { const cs = coll.watch([{ $changeStreamSplitLargeEvent: {} }], { maxAwaitTimeMS: 100 }); try { await cs.tryNext(); } finally { await cs.close(); } return []; });
     await test('$collStats (count)', () => coll.aggregate([{ $collStats: { count: {} } }]).toArray());
     await test('$collStats (latencyStats)', () => coll.aggregate([{ $collStats: { latencyStats: {} } }]).toArray());
-    await test('$collStats (qyeryExecStats)', () => coll.aggregate([{ $collStats: { queryExecStats: {} } }]).toArray());
+    await test('$collStats (queryExecStats)', () => coll.aggregate([{ $collStats: { queryExecStats: {} } }]).toArray());
     await test('$collStats (storageStats)', () => coll.aggregate([{ $collStats: { storageStats: {scale:1024*1024*1024} } }]).toArray());
     await test('$currentOp', () => adminDb.aggregate([{ $currentOp: {} }]).toArray());
     await test('$count', () => coll.aggregate([{ $count: 'total' }]).toArray());
@@ -52,20 +53,21 @@ async function runTests() {
     await test('$indexStats', () => coll.aggregate([{ $indexStats: {} }]).toArray());
     await test('$limit', () => coll.aggregate([{ $limit: 2 }]).toArray());
     await test('$listCachedAndActiveUsers', () => db.aggregate([{ $listCachedAndActiveUsers: {} }]).toArray());
-    await test('$listCatalog', () => adminDb.aggregate([{ $listCatalog: {aggregate: 1} }]).toArray());
+    await test('$listCatalog', () => adminDb.aggregate([{ $listCatalog: {} }]).toArray());
     await test('$listClusterCatalog', () => db.aggregate([{ $listClusterCatalog: {} }]).toArray());
+    await test('$listExtensions', () => adminDb.aggregate([{ $listExtensions: {} }]).toArray());
     await test('$listMqlEntities', () => adminDb.aggregate([{ $listMqlEntities: { entityType: 'aggregationStages' } }]).toArray());
     await test('$listLocalSessions', () => db.aggregate([{ $listLocalSessions: {} }]).toArray());
     await test('$listSampledQueries', () => adminDb.aggregate([{ $listSampledQueries: {aggregate: 1} }]).toArray());
     await test('$listSearchIndexes', () => coll.aggregate([{ $listSearchIndexes: {} }]).toArray());
-    await test('$listSessions', () => db.aggregate([{ $listSessions: {} }]).toArray());
+    await test('$listSessions', () => client.db('config').collection('system.sessions').aggregate([{ $listSessions: {} }]).toArray());
     await test('$lookup', () => coll.aggregate([{ $lookup: { from: 'test', localField: 'dept', foreignField: 'dept', as: 'colleagues' } }]).toArray());
     await test('$mergeCursors', () => Promise.resolve([]), true);
     await test('$match', () => coll.aggregate([{ $match: { age: { $gt: 25 } } }]).toArray());
     await test('$operationMetrics', () => db.aggregate([{ $operationMetrics: {} }]).toArray());
     await test('$planCacheStats', () => coll.aggregate([{ $planCacheStats: {} }]).toArray());
     await test('$querySettings', () => db.aggregate([{ $querySettings: {} }]).toArray());
-    await test('$queryStats', () => db.aggregate([{ $queryStats: {} }]).toArray());
+    await test('$queryStats', () => adminDb.aggregate([{ $queryStats: {} }]).toArray());
     await test('$queue', () => Promise.resolve([]), true);
     await test('$rankFusion', () => coll.aggregate([{ $rankFusion: { input: { pipelines: { byAge: [{ $sort: { age: 1 } }], byScore: [{ $sort: { score: -1 } }] } } } }]).toArray());
     await test('$score', () => coll.aggregate([{ $score: { score: '$score', normalization: 'none' } }]).toArray());
@@ -152,6 +154,10 @@ async function runTests() {
     await test('$slice', () => coll.aggregate([{ $project: { result: { $slice: ['$tags', 1] } } }]).toArray());
     await test('$sortArray', () => coll.aggregate([{ $project: { result: { $sortArray: { input: '$tags', sortBy: 1 } } } }]).toArray());
     await test('$zip', () => coll.aggregate([{ $project: { result: { $zip: { inputs: [['a', 'b'], [1, 2]] } } } }]).toArray());
+    await test('$top', () => coll.aggregate([{ $project: { result: { $top: { input: '$items', sortBy: { qty: 1 } } } } }]).toArray());
+    await test('$topN', () => coll.aggregate([{ $project: { result: { $topN: { input: '$tags', sortBy: 1, n: 2 } } } }]).toArray());
+    await test('$bottom', () => coll.aggregate([{ $project: { result: { $bottom: { input: '$items', sortBy: { qty: 1 } } } } }]).toArray());
+    await test('$bottomN', () => coll.aggregate([{ $project: { result: { $bottomN: { input: '$tags', sortBy: 1, n: 2 } } } }]).toArray());
     await test('$arrayIndexAs ($map)', () => coll.aggregate([{ $project: { result: { $map: { input: '$tags', as: 't', arrayIndexAs: 'i', in: { $concat: ['$$t', { $toString: '$$i' }] } } } } }]).toArray());
     await test('$arrayIndexAs ($filter)', () => coll.aggregate([{ $project: { result: { $filter: { input: '$tags', as: 't', arrayIndexAs: 'i', cond: { $eq: ['$$i', 0] } } } } }]).toArray());
     await test('$arrayIndexAs ($reduce)', () => coll.aggregate([{ $project: { result: { $reduce: { input: '$tags', initialValue: 0, arrayIndexAs: 'i', in: { $add: ['$$value', '$$i'] } } } } }]).toArray());
@@ -221,7 +227,6 @@ async function runTests() {
 
     // OPERATORS - String
     await test('$concat', () => coll.aggregate([{ $project: { result: { $concat: ['$name', ' test'] } } }]).toArray());
-    await test('$dateFromString', () => coll.aggregate([{ $project: { result: { $dateFromString: { dateString: '2024-01-01' } } } }]).toArray());
     await test('$indexOfBytes', () => coll.aggregate([{ $project: { result: { $indexOfBytes: ['$name', 'l'] } } }]).toArray());
     await test('$indexOfCP', () => coll.aggregate([{ $project: { result: { $indexOfCP: ['$name', 'l'] } } }]).toArray());
     await test('$ltrim', () => coll.aggregate([{ $project: { result: { $ltrim: { input: '  test  ' } } } }]).toArray());
@@ -257,6 +262,7 @@ async function runTests() {
     await test('$toUUID', () => coll.aggregate([{ $project: { result: { $toUUID: '12345678-1234-1234-1234-123456789012' } } }]).toArray());
     await test('$subtype', () => coll.aggregate([{ $project: { result: { $subtype: new Binary(Buffer.from('abc'), 0) } } }]).toArray());
     await test('$createObjectId', () => coll.aggregate([{ $project: { result: { $createObjectId: {} } } }]).toArray());
+    await test('$createUUID', () => coll.aggregate([{ $project: { result: { $createUUID: {} } } }]).toArray());
     await test('$toArray', () => coll.aggregate([{ $project: { result: { $toArray: '["a", "b"]' } } }]).toArray());
     await test('$toObject', () => coll.aggregate([{ $project: { result: { $toObject: '{"a": 1}' } } }]).toArray());
     await test('$serializeEJSON', () => coll.aggregate([{ $project: { result: { $serializeEJSON: { input: '$$ROOT' } } } }]).toArray());
@@ -374,6 +380,9 @@ async function runTests() {
 
     // OPERATORS - Query and Projection (in $match)
     await test('$all ($match)', () => coll.aggregate([{ $match: { tags: { $all: ['a', 'b'] } } }]).toArray());
+    // $alwaysFalse / $alwaysTrue are undocumented, but the server accepts them and counts them in serverStatus()
+    await test('$alwaysFalse ($match)', () => coll.aggregate([{ $match: { $alwaysFalse: 1 } }]).toArray());
+    await test('$alwaysTrue ($match)', () => coll.aggregate([{ $match: { $alwaysTrue: 1 } }]).toArray());
     await test('$andQuery ($match)', () => coll.aggregate([{ $match: { $and: [{ age: { $gt: 25 } }, { score: { $gt: 80 } }] } }]).toArray());
     await test('$bitsAllClear ($match)', () => coll.aggregate([{ $match: { age: { $bitsAllClear: [1, 5] } } }]).toArray());
     await test('$bitsAllSet ($match)', () => coll.aggregate([{ $match: { age: { $bitsAllSet: [1, 5] } } }]).toArray());
@@ -429,6 +438,7 @@ async function runTests() {
     await test('$literal', () => coll.aggregate([{ $project: { result: { $literal: '$name' } } }]).toArray());
     await test('$meta', () => coll.aggregate([{ $project: { result: { $meta: 'searchScore' } } }]).toArray());
     await test('$rand', () => coll.aggregate([{ $project: { result: { $rand: {} } } }]).toArray());
+    await test('$exprExpression', () => coll.aggregate([{ $project: { result: { $expr: { $gt: ['$age', 30] } } } }]).toArray());
     await test('$exprFind', () => coll.find({ $expr: { $gt: [ '$age', 30 ] } }).toArray());
     await test('$nearFind', () => coll.find({location: {$near: {$geometry: {type : "Point" ,coordinates: [ -73, 35 ]}, $maxDistance: 1000000}}}).toArray())
     await test('$where', () => coll.find({ $where: 'this.score > this.age' } ).toArray());
